@@ -993,6 +993,7 @@ namespace IdleVeil
             {
                 int now = Environment.TickCount;
                 Controllers.Poll();
+                if (input != null && input.Ok) input.CatchUnseen(Native.LastInputTick());
                 uint lastInput = InputTick();
                 string fgApp = Native.ForegroundApp();
                 if (fgApp != null && form == null && fgApp != OwnExe) lastFocusedApp = fgApp;

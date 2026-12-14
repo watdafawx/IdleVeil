@@ -24,6 +24,10 @@ namespace IdleVeil
         const uint JitterWindowMs = 300;
         int jitterSum;
         uint jitterSince;
+        // Windows saw input this much later than the last raw event: we weren't given it.
+        const int UnseenMs = 100;
+        uint lastSeenTick;     // last raw event of any kind, jitter and injected included
+        uint systemTick;       // GetLastInputInfo as of the previous CatchUnseen
 
         static readonly int HeaderSize = 8 + 2 * IntPtr.Size;   // RAWINPUTHEADER: dwType, dwSize, hDevice, wParam
         IntPtr buffer = Marshal.AllocHGlobal(256);
@@ -34,7 +38,7 @@ namespace IdleVeil
 
         public PhysicalInput()
         {
-            LastPhysicalTick = LastInjectedTick = (uint)Environment.TickCount;
+            LastPhysicalTick = LastInjectedTick = lastSeenTick = systemTick = (uint)Environment.TickCount;
             var cp = new CreateParams();
             cp.Parent = new IntPtr(-3);   // HWND_MESSAGE: an invisible message-only window
             CreateHandle(cp);
@@ -44,6 +48,20 @@ namespace IdleVeil
             };
             Ok = RegisterRawInputDevices(devs, (uint)devs.Length, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
             if (!Ok) Program.Log("RegisterRawInputDevices failed: " + Marshal.GetLastWin32Error() + "; falling back to GetLastInputInfo");
+        }
+
+        // While an app running as administrator is in front, Windows withholds its raw input from us
+        // (UIPI), but GetLastInputInfo still records it. Count that as physical: we can't tell what it
+        // was. Call once per timer tick. The previous call's reading is the one judged, so that its
+        // raw event, if there is one, has had time to arrive.
+        public void CatchUnseen(uint lastInputTick)
+        {
+            if ((int)(systemTick - lastSeenTick) > UnseenMs && (int)(systemTick - LastPhysicalTick) > 0)
+            {
+                LastPhysicalTick = systemTick;
+                LastSource = "unseen by raw input (admin app in front?)";
+            }
+            systemTick = lastInputTick;
         }
 
         protected override void WndProc(ref Message m)
@@ -65,6 +83,7 @@ namespace IdleVeil
             uint type = (uint)Marshal.ReadInt32(buffer, 0);
             IntPtr device = Marshal.ReadIntPtr(buffer, 8);
             uint now = (uint)Environment.TickCount;
+            lastSeenTick = now;
             if (device == IntPtr.Zero) { LastInjectedTick = now; return; }
 
             if (type == RIM_TYPEKEYBOARD)
