@@ -457,6 +457,11 @@ namespace IdleVeil
         // --exit --preview closes a running preview the same way (so its perf summary gets written).
         public static string PreviewExitEventName { get { return "Local\\" + InstanceName + "PreviewExit"; } }
         public static string SettingsEventName { get { return "Local\\" + InstanceName + "Settings"; } }
+        // Signals other programs (e.g. a Stream Deck key) can set: show the veil now, pause or resume.
+        public static string ShowEventName { get { return "Local\\" + InstanceName + "Show"; } }
+        public static string PauseEventName { get { return "Local\\" + InstanceName + "Pause"; } }
+        // Set while paused, so those programs can show the state.
+        public static string PausedStateName { get { return "Local\\" + InstanceName + "Paused"; } }
 
         public static void Log(string msg)
         {
@@ -634,7 +639,7 @@ namespace IdleVeil
             }
         }
 
-        EventWaitHandle settingsEvent;
+        EventWaitHandle settingsEvent, showEvent, pauseEvent, pausedState;
 
         void ListenForExit()
         {
@@ -643,6 +648,11 @@ namespace IdleVeil
             ThreadPool.RegisterWaitForSingleObject(exitEvent, delegate { ui.Post(delegate { Quit(); }, null); }, null, -1, true);
             settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.SettingsEventName);
             ThreadPool.RegisterWaitForSingleObject(settingsEvent, delegate { ui.Post(delegate { ShowSettings(); }, null); }, null, -1, false);
+            showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+            ThreadPool.RegisterWaitForSingleObject(showEvent, delegate { ui.Post(delegate { AppLog.Info("app", "show now (signal)"); ShowNow(); }, null); }, null, -1, false);
+            pauseEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.PauseEventName);
+            ThreadPool.RegisterWaitForSingleObject(pauseEvent, delegate { ui.Post(delegate { if (paused) Resume(); else Pause(DateTime.MaxValue); }, null); }, null, -1, false);
+            pausedState = new EventWaitHandle(false, EventResetMode.ManualReset, Program.PausedStateName);
         }
 
         // ---- settings window (ISettingsHost) ----
@@ -678,7 +688,7 @@ namespace IdleVeil
         public bool VeilShowing { get { return form != null; } }
         public bool Paused { get { return paused; } }
         public string PauseText { get { return !paused ? null : pausedUntil == DateTime.MaxValue ? "Paused until resumed" : "Paused until " + pausedUntil.ToString("t"); } }
-        public void Resume() { paused = false; AppLog.Info("app", "resumed"); UpdateTooltip(); RaiseState(); }
+        public void Resume() { paused = false; MarkPaused(); AppLog.Info("app", "resumed"); UpdateTooltip(); RaiseState(); }
         public void CheckForUpdates() { CheckForUpdates(true); }
         public string UpdateStatus { get { return updateStatus; } }
         public string RendererStatus { get { return rendererStatus; } }
@@ -875,9 +885,16 @@ namespace IdleVeil
         {
             paused = true;
             pausedUntil = until;
+            MarkPaused();
             AppLog.Info("app", "paused " + (until == DateTime.MaxValue ? "until resumed" : "until " + until.ToString("HH:mm")));
             UpdateTooltip();
             RaiseState();
+        }
+
+        void MarkPaused()
+        {
+            if (pausedState == null) return;
+            if (paused) pausedState.Set(); else pausedState.Reset();
         }
 
         void ShowNow()
@@ -1039,7 +1056,7 @@ namespace IdleVeil
                     AppLog.Perf("idle " + idleStats.Sample() + (paused ? " paused" : ""));
                 }
                 if (logGrew || keepOn || appKeepsOn) lastActivity = now;
-                if (paused && DateTime.Now >= pausedUntil) { paused = false; UpdateTooltip(); RaiseState(); }
+                if (paused && DateTime.Now >= pausedUntil) { paused = false; MarkPaused(); UpdateTooltip(); RaiseState(); }
                 if (paused) return;
                 int sinceInput = (int)((uint)now - lastInput);
                 int idle = Math.Min(sinceInput, now - lastActivity);

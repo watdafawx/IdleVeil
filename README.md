@@ -73,6 +73,10 @@ IdleVeil replaces it. In **Settings > Personalization > Lock screen > Screen sav
 
 By default the visualizers listen to Windows' default output. If your music goes through Voicemeeter (or another mixer), that may be the wrong device. Open **Settings > Music > Audio source**, play some music and watch the levels: pick the **Voicemeeter Input** (or AUX Input, VAIO3 Input) your player sends to, or a recording device such as **Voicemeeter Out B1** that carries your mix (often the cleanest). **Auto** follows whichever playback device is loudest. If the bars still barely move, turn **Sensitivity** up (Very high) on the same page. From a terminal, `IdleVeil.exe --audio-test` lists every device with its level.
 
+## Controlling it from other programs
+
+A running IdleVeil listens for these named events: `Local\IdleVeilShow` (show now) and `Local\IdleVeilPause` (pause until resumed, or resume). `Local\IdleVeilPaused` is set while it is paused.
+
 ## Command-line options
 
 Settings chosen in the settings window are saved and take priority over these defaults.
