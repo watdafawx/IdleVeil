@@ -49,13 +49,13 @@ namespace IdleVeil
             return false;
         }
 
-        // A copy built from source (build\IdleVeil.exe next to build.ps1) never replaces itself.
+        // A copy built from source (build\IdleVeil.exe) never replaces itself. Only the folder's name counts:
+        // a file next to it can be deleted while the copy is still there, and then its --exit would
+        // close the installed IdleVeil.
         public static bool IsDevBuild()
         {
             string dir = Path.GetDirectoryName(CurrentExe);
-            string parent = Path.GetDirectoryName(dir);
-            return string.Equals(Path.GetFileName(dir), "build", StringComparison.OrdinalIgnoreCase)
-                && parent != null && File.Exists(Path.Combine(parent, "build.ps1"));
+            return string.Equals(Path.GetFileName(dir), "build", StringComparison.OrdinalIgnoreCase);
         }
 
         static byte[] Get(string url, int maxBytes)
